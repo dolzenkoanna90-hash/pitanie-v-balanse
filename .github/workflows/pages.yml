@@ -43,6 +43,8 @@ jobs:
           fi
       - name: Verify product catalog
         run: python3 -c 'import json; assert len(json.load(open("web/products.json"))) >= 500'
+      - name: Prepare offline edition
+        run: node scripts/prepare-offline.mjs
       - uses: actions/upload-pages-artifact@v4
         with:
           path: web

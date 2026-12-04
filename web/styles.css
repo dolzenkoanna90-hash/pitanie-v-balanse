@@ -102,3 +102,7 @@ button[data-action="toggle-favorites"][aria-pressed=true]{background:var(--lav)}
 .shopping-groups li b{flex:none}
 .diary-storage{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 14px}
 @media (max-width:640px){.hero .hero-copy{max-width:min(100%,285px)}.shopping .row-actions button{min-height:42px}}
+
+.offline-state{margin:0 0 10px;color:#62536d;font-size:.81rem;overflow-wrap:anywhere}
+.offline-state:empty{display:none}
+.offline-state[data-offline="ready"]{color:#315e48}

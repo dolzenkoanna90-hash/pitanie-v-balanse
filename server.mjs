@@ -11,7 +11,7 @@ const types={
   '.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
   '.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2',
   '.wasm':'application/wasm','.txt':'text/plain; charset=utf-8',
-  '.onnx':'application/octet-stream','.json':'application/json; charset=utf-8'
+  '.onnx':'application/octet-stream','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json; charset=utf-8'
 };
 const csp="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'";
 http.createServer(async(req,res)=>{
