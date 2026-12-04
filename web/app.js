@@ -2,6 +2,8 @@ import {parseDiary,serializeDiary} from './backup.js';
 import {findProducts,productName,searchNote} from './food-lookup.js';
 import {foods} from './catalog.js';
 import {shoppingGroups,shoppingText,weightNote} from './shopping.js';
+import {createCloudPanel} from './cloud-panel.js';
+let cloudPanel=null;
 import {icon} from './icons.js';
 import {activity,buildMenu,categories,dateKey,dayShift,defaultWater,foodSearch,parseFood,recipeBook,recipes,sum,targets,total,zero} from './nutrition.js';
 import {formatShortDate,metricAverage,metricChart,metricSeries,recentWeight} from './metrics.js';
@@ -42,7 +44,7 @@ const standalone=document.querySelector('meta[name="pitanie-host"]')?.content===
 const accountSignIn='<a class="secondary button-sm" href="/signin-with-chatgpt?return_to=%2F%23profile" target="_top">'+icon('lock',15)+'Войти через ChatGPT</a>';
 const accountSignOut='<a class="quiet button-sm" href="/signout-with-chatgpt?return_to=%2F%23profile" target="_top">Выйти</a>';
 
-function persist(){if(!save(updateAccount))notify('Браузер не смог сохранить данные.');}
+function persist(){if(!save(updateAccount))notify('Браузер не смог сохранить данные.');else cloudPanel?.queue();}
 let pendingDiary=null;
 function downloadText(text,name,type='text/plain;charset=utf-8'){
   const url=URL.createObjectURL(new Blob([text],{type}));
@@ -228,7 +230,7 @@ function profileView(){
         '<p class="notice">При ИМТ ниже 25 расчёт показывает ориентир для поддержания веса.</p>'):'') :
       empty(p.special?'Доступны дневники питания и воды':'Заполните данные для расчёта',p.special?'Автоматический ориентир КБЖУ отключён настройкой профиля.':'Укажите пол, возраст, рост и вес, затем сохраните профиль.'))+
     '</section><section class="card section"><div class="card-head">'+spot('lock')+'<h2>Сохранение данных</h2></div>'+
-    '<div id="sync-details"></div><div class="divider"></div><div class="row-actions">'+
+    '<div id="sync-details"></div>'+(cloudPanel?'<section class="notice" id="cloud-sync-panel"></section>':'')+'<div class="divider"></div><div class="row-actions">'+
     btn('Скачать дневник','export-diary','secondary button-sm')+
     btn('Загрузить дневник','choose-backup','secondary button-sm')+
     '<input type="file" id="diary-backup" accept=".json,application/json" hidden>'+
@@ -319,6 +321,7 @@ function render(){
     navButton(nav.find(item=>item[0]===id))).join('');
   el('view').innerHTML=({today:dashboard,menu:menuView,journal:journalView,water:waterView,progress:progressView,profile:profileView})[page]();
   updateAccount();
+  cloudPanel?.render();
 }
 function showDialog(title,body){
   el('dialog-body').innerHTML='<div class="dialog-head"><h2 id="dialog-title">'+esc(title)+'</h2>'+square('Закрыть окно','close','close')+'</div><div class="dialog-body">'+body+'</div>';
@@ -726,5 +729,15 @@ window.addEventListener('hashchange',()=>{
   page=next;window.scrollTo(0,0);render();el('main').focus({preventScroll:true});
 });
 document.querySelector('.top-profile').innerHTML=icon('user',19);
+if(standalone)cloudPanel=createCloudPanel({
+  getDiary:()=>state,
+  applyDiary:data=>{
+    const previous=state;
+    const ok=importDiary(data,updateAccount);
+    if(!ok)importDiary(previous,updateAccount);
+    if(!el('dialog').open)render();return ok;
+  },
+  download:data=>downloadText(data,'pitanie-dnevnik-do-sinhronizacii.json','application/json')
+});
 render();
 if(!standalone)init(()=>{if(!el('dialog').open)render();else updateAccount();});

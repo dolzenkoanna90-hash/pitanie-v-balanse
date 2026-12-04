@@ -13,7 +13,9 @@ const types={
   '.wasm':'application/wasm','.txt':'text/plain; charset=utf-8',
   '.onnx':'application/octet-stream','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json; charset=utf-8'
 };
-const csp="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'";
+const authOrigin=process.env.PITANIE_AUTH_ORIGIN??'';
+if(authOrigin&&!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(authOrigin))throw Error('Invalid auth origin');
+const csp="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'"+(authOrigin?' '+authOrigin:'')+"; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'";
 http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','same-origin');

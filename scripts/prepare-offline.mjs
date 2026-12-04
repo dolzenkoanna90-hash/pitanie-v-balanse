@@ -7,7 +7,7 @@ const assets=(await readdir(new URL('assets/',root)))
 for (const n of [192,512]) if(!assets.includes('assets/offline-'+n+'.png')) throw new Error('Missing app icon '+n);
 const core=[
   'index.html','styles.css?v=offline1','app.js?v=offline1','offline.js','app.webmanifest',
-  'backup.js','catalog.js','food-lookup.js','icons.js','metrics.js','nutrition.js',
+  'backup.js','cloud-config.js','cloud-panel.js','cloud-sync.js','catalog.js','food-lookup.js','icons.js','metrics.js','nutrition.js',
   'recipe-details.js','shopping.js','state.js','products.json',...assets
 ].sort();
 const hash=createHash('sha256');
