@@ -1,4 +1,3 @@
-import concurrent.futures
 import json
 from html import unescape
 import math
@@ -13,6 +12,10 @@ ENDPOINT = "https://search.openfoodfacts.org/search"
 FIELDS = "code,product_name,product_name_ru,brands,nutriments"
 NUTRIENTS = ("energy-kcal_100g", "proteins_100g", "fat_100g", "carbohydrates_100g")
 MAX_VALUES = (1000, 100, 100, 100)
+PAGE_SIZE = 500
+MAX_PAGES = 20
+REQUEST_INTERVAL = 6.1
+_last_request = None
 LOCAL_FILTERS = ('lang:ru', 'countries_tags:"en:russia"')
 COMMON_QUERIES = (
     "борщ", "солянка", "окрошка", "пельмени", "вареники", "сырники",
@@ -23,21 +26,39 @@ COMMON_QUERIES = (
 
 
 def search(query, size, page=1):
+    global _last_request
     url = ENDPOINT + "?" + parse.urlencode(dict(q=query, page_size=size, page=page, fields=FIELDS))
     req = request.Request(url, headers={
         "Accept": "application/json",
         "User-Agent": "PitanieVBalance/1.6 (https://github.com/dolzenkoanna90-hash/pitanie-v-balanse)",
     })
     for attempt in range(3):
+        if _last_request is not None:
+            time.sleep(max(0, REQUEST_INTERVAL - (time.monotonic() - _last_request)))
+        _last_request = time.monotonic()
         try:
             with request.urlopen(req, timeout=45) as response:
                 hits = json.load(response)["hits"]
                 if not isinstance(hits, list):
                     raise ValueError("Expected a list of products")
                 return hits
-        except (HTTPError, URLError, TimeoutError, ValueError, KeyError) as error:
+        except HTTPError as error:
+            detail = error.read(2048).decode("utf-8", errors="replace")
+            print(f"HTTP {error.code} ({query!r}, page {page}): {detail!r}", flush=True)
+            if attempt == 2 or (400 <= error.code < 500 and error.code not in (408, 429)):
+                raise
+            delay = 2 ** attempt
+            if error.code == 429:
+                retry_after = error.headers.get("Retry-After", "")
+                delay = max(60, delay)
+                if retry_after.isdigit():
+                    delay = max(delay, int(retry_after))
+                if delay > 300:
+                    raise
+            time.sleep(delay)
+        except (URLError, TimeoutError, ValueError, KeyError) as error:
             if attempt == 2:
-                raise error
+                raise
             time.sleep(2 ** attempt)
 
 
@@ -63,19 +84,28 @@ def product_from_hit(hit):
 
 
 def load_catalog():
-    queries = [(query, 60, 1) for query in COMMON_QUERIES]
-    queries.extend((query, 10000, 1) for query in LOCAL_FILTERS)
     catalog = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        futures = [pool.submit(search, *query) for query in queries]
-        for query, work in zip(queries, futures):
-            try:
-                for hit in work.result():
-                    product = product_from_hit(hit)
-                    if product:
-                        catalog.setdefault(product[0], product)
-            except (HTTPError, URLError, TimeoutError, ValueError, KeyError) as error:
-                print(f"{query}: {error}")
+
+    def add_page(query, size, page):
+        try:
+            hits = search(query, size, page)
+        except (HTTPError, URLError, TimeoutError, ValueError, KeyError) as error:
+            print(f"{(query, size, page)}: {error}", flush=True)
+            return None
+        for hit in hits:
+            product = product_from_hit(hit)
+            if product:
+                catalog.setdefault(product[0], product)
+        print(f"{query!r} page {page}: {len(hits)} hits; {len(catalog)} valid unique products", flush=True)
+        return len(hits)
+
+    for query in COMMON_QUERIES:
+        add_page(query, 60, 1)
+    for query in LOCAL_FILTERS:
+        for page in range(1, MAX_PAGES + 1):
+            count = add_page(query, PAGE_SIZE, page)
+            if count is None or count < PAGE_SIZE:
+                break
     return catalog
 
 
