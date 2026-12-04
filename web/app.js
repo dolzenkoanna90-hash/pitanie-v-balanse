@@ -1,6 +1,7 @@
 import {parseDiary,serializeDiary} from './backup.js';
 import {findProducts,productName,searchNote} from './food-lookup.js';
 import {foods} from './catalog.js';
+import {shoppingGroups,shoppingText,weightNote} from './shopping.js';
 import {icon} from './icons.js';
 import {activity,buildMenu,categories,dateKey,dayShift,defaultWater,foodSearch,parseFood,recipeBook,recipes,sum,targets,total,zero} from './nutrition.js';
 import {formatShortDate,metricAverage,metricChart,metricSeries,recentWeight} from './metrics.js';
@@ -43,15 +44,18 @@ const accountSignOut='<a class="quiet button-sm" href="/signout-with-chatgpt?ret
 
 function persist(){if(!save(updateAccount))notify('Браузер не смог сохранить данные.');}
 let pendingDiary=null;
-function exportDiary(){
-  const url=URL.createObjectURL(new Blob([serializeDiary(state)],{type:'application/json'}));
+function downloadText(text,name,type='text/plain;charset=utf-8'){
+  const url=URL.createObjectURL(new Blob([text],{type}));
   const anchor=document.createElement('a');
   anchor.href=url;
-  anchor.download='pitanie-dnevnik-'+dateKey()+'.json';
+  anchor.download=name;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function exportDiary(){
+  downloadText(serializeDiary(state),'pitanie-dnevnik-'+dateKey()+'.json','application/json');
 }
 async function reviewDiary(file){
   if(!file)return;
@@ -114,9 +118,9 @@ function dashboard(){
   viewMeals=savedMenu();
   const user=state.profile?.name;
   return heading(date===dateKey()?(user?'Здравствуйте, '+esc(user)+'!':'Мой день'):'Мой день',formatDay(date),dates())+
-    '<section class="hero"><img class="hero-img" src="./assets/meal-4.webp" alt=""><div class="hero-copy"><h2>Меню из любимых продуктов</h2>'+
-    '<p>Выберите продукты и получите блюда с граммовками и расчётом КБЖУ.</p>'+
-    '<button type="button" class="primary" data-nav="menu">Составить меню '+icon('arrow',16)+'</button></div></section>'+
+    '<section class="hero"><img class="hero-img" src="./assets/meal-4.webp" alt=""><div class="hero-copy"><h2>Что приготовить из того, что уже есть дома?</h2>'+
+    '<p>Выберите продукты → получите меню на день с порциями → скачайте список покупок.</p>'+
+    '<button type="button" class="primary" data-nav="menu">Выбрать продукты '+icon('arrow',16)+'</button></div></section>'+
     '<div class="grid-two">'+calorieCard()+waterCard()+'</div>'+
     '<section class="section">'+section('Моё меню','<button type="button" class="quiet" data-nav="menu">Конструктор '+icon('arrow',15)+'</button>')+
     '<div class="meals">'+(viewMeals.length?viewMeals.map(mealCard).join(''):buildMenu(allProducts,0).slice(0,3).map(m=>
@@ -132,6 +136,18 @@ function productControls(){
         icon(on?'check':'plus',12)+esc(foods[id][0])+'</button>';
     }).join('')+'</div></div>').join(''):empty('Продукты не найдены');
 }
+function shoppingCard(meals){
+  const groups=shoppingGroups(meals);
+  if(!groups.length)return '';
+  const count=groups.reduce((total,[,items])=>total+items.length,0);
+  return '<details class="shopping"><summary>Список покупок <span class="pill">'+count+'</span></summary>'+
+    '<p class="muted small">Проверьте, что уже есть дома. '+esc(weightNote)+'</p>'+
+    '<div class="shopping-groups">'+groups.map(([group,items])=>'<section><h3>'+esc(group)+'</h3><ul>'+
+      items.map(({label,g})=>'<li><span>'+esc(label)+'</span><b>'+n(g)+' г</b></li>').join('')+
+      '</ul></section>').join('')+'</div>'+
+    '<div class="row-actions">'+btn('Скопировать список','copy-shopping','primary button-sm')+
+    btn('Скачать TXT','download-shopping','quiet button-sm')+'</div></details>';
+}
 function menuView(){
   const current=state.menu;
   const menu=savedMenu();
@@ -139,18 +155,19 @@ function menuView(){
   viewMeals=showRecipeBook?(favoritesOnly?book.filter(meal=>state.favorites.includes(meal.index)):book):menu;
   const selectionChanged=current&&(current.selected.length!==state.selected.length||state.selected.some(id=>!current.selected.includes(id)));
   const output=showRecipeBook?(viewMeals.length?'<div class="meals">'+viewMeals.map(mealCard).join('')+'</div>':empty('Избранных рецептов пока нет','Откройте рецепт и нажмите на сердечко.')):current?(menu.length?
-    '<div class="result-line">'+statsText(viewMeals.reduce((a,m)=>sum(a,m.stats),zero))+'</div>'+
+    '<div class="result-line">'+statsText(viewMeals.reduce((a,m)=>sum(a,m.stats),zero))+'</div>'+shoppingCard(menu)+
     (viewMeals.length<4?'<p class="notice">С выбранными продуктами удалось собрать '+viewMeals.length+' из 4 приёмов пищи. Добавьте продукты, чтобы получить больше вариантов.</p>':'')+
     '<div class="meals">'+viewMeals.map(mealCard).join('')+'</div>':
     empty('Подходящих блюд пока нет','Для одного рецепта нужны несколько основных ингредиентов. Например, добавьте куриную грудку и гречку или овсяные хлопья, банан и голубику.')):
-    empty('Ваше меню появится здесь','Отметьте продукты слева и нажмите «Составить меню».');
-  return heading('Конструктор меню','Отметьте продукты, которые хотите использовать.')+
+    empty('Ваше меню появится здесь','Выберите продукты и нажмите «Составить меню».');
+  return heading('Конструктор меню','Выберите продукты, соберите меню и проверьте список покупок.')+
     '<div class="plan-grid"><section class="card"><div class="card-head">'+spot('menu')+'<h2>Продукты</h2><span id="product-count" class="pill push">'+state.selected.filter(id=>planProducts.includes(id)).length+'</span></div>'+
+    '<p class="small muted menu-guidance">Хотите использовать только то, что есть дома? Начните с пустого списка и отметьте нужные продукты.</p>'+
     '<label class="field"><span class="small">Поиск продукта</span><input id="product-search" type="search" placeholder="Например, гречка" value="'+esc(productQuery)+'"></label>'+
-    '<div class="row-actions">'+btn('Выбрать все','select-all','quiet button-sm')+btn('Снять выбор','select-none','quiet button-sm')+'</div>'+
+    '<div class="row-actions">'+btn('Выбрать все','select-all','quiet button-sm')+btn('Начать с пустого списка','select-none','quiet button-sm')+'</div>'+
     '<div class="product-list" id="products">'+productControls()+'</div><div class="divider"></div>'+
     btn('Составить меню','build-menu','primary','spark')+'</section>'+
-    '<section class="card"><div class="card-head">'+spot('spark','rose')+'<h2>'+(showRecipeBook?'Все блюда':'Меню на день')+'</h2></div>'+
+    '<section class="card"><div class="card-head">'+spot('spark','rose')+'<h2 id="menu-result" tabindex="-1">'+(showRecipeBook?'Все блюда':'Меню на день')+'</h2></div>'+
     '<div class="row-actions" style="margin-bottom:10px">'+
     btn(showRecipeBook?'Моё меню':'Все блюда','toggle-recipes','secondary button-sm','book')+
     (showRecipeBook?btn('Избранное','toggle-favorites','quiet button-sm','heart','aria-pressed="'+favoritesOnly+'"'):'')+
@@ -172,6 +189,7 @@ function historyChart(type){
 function journalView(){
   const records=day().entries;
   return heading('Дневник питания','Калории, белки, жиры и углеводы за выбранный день.',dates())+
+    ((standalone||connection==='local')?'<aside class="notice diary-storage">Записи хранятся в этом браузере. Скачайте копию перед очисткой данных или сменой устройства. '+btn('Скачать дневник','export-diary','quiet button-sm')+'</aside>':'')+
     '<div class="grid-two">'+calorieCard()+'<article class="card"><div class="card-head">'+spot('journal')+'<h2>Последние 7 дней</h2></div>'+historyChart('food')+'</article></div>'+
     '<section class="card section">'+section('Записи питания',btn('Добавить запись','add-food','primary','plus'))+
     (records.length?'<div class="journal-list">'+records.map(entry=>'<div class="entry">'+spot('menu','rose')+'<div class="grow"><b>'+esc(entry.name)+'</b><span class="muted small">'+categories[entry.slot]+' · '+d(entry.grams)+' г · '+statsText(entry.stats)+'</span></div>'+
@@ -566,7 +584,22 @@ document.addEventListener('click',async event=>{
       showRecipeBook=false;
       const variation=action==='vary-menu'?(state.menu?.variation??0)+1:0;
       state.menu={selected:[...state.selected],kcal:targets(state.profile)?.kcal??0,variation};
-      persist();render();break;
+      persist();render();
+      el('menu-result')?.focus({preventScroll:true});
+      if(window.matchMedia('(max-width: 760px)').matches)el('menu-result')?.scrollIntoView({block:'start'});
+      break;
+    }
+    case 'download-shopping':
+    case 'copy-shopping':{
+      const groups=shoppingGroups(savedMenu());
+      if(!groups.length)break;
+      const text=shoppingText(groups);
+      if(action==='copy-shopping'){
+        try{await navigator.clipboard.writeText(text);notify('Список покупок скопирован.');break;}
+        catch{notify('Копирование недоступно. Скачиваем список.');}
+      }
+      downloadText(text,'pitanie-spisok-pokupok.txt');
+      break;
     }
     case 'recipe':if(viewMeals[index])showRecipe(viewMeals[index],index);break;
     case 'log-meal':if(activeRecipe)logMeal(activeRecipe.m);else if(viewMeals[index])logMeal(viewMeals[index]);break;

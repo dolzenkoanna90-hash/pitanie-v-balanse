@@ -85,3 +85,20 @@ button[data-action="toggle-favorites"][aria-pressed=true]{background:var(--lav)}
 .online-results{display:grid;gap:6px;margin:6px 0}
 .online-results button{justify-content:flex-start;text-align:left;overflow-wrap:anywhere}
 .online-results small{font-size:11px;font-weight:650}
+
+/* Menu onboarding and a portable list of ingredients. */
+.menu-guidance{margin:0 0 12px}
+#menu-result{scroll-margin-block-start:18px}
+.shopping{background:#faf7fd;border:1px solid var(--line);border-radius:16px;margin:12px 0 16px;padding:12px;min-width:0}
+.shopping summary{cursor:pointer;font-weight:700;line-height:1.55;min-height:37px;padding-block:6px;overflow-wrap:anywhere}
+.shopping summary .pill{margin-inline-start:.35rem}
+.shopping p{margin:0 0 12px}
+.shopping-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin-bottom:12px}
+.shopping-groups section{background:#fff;border-radius:12px;padding:10px;min-width:0}
+.shopping-groups h3{margin:0 0 6px;font-size:.95rem}
+.shopping-groups ul{list-style:none;padding:0;margin:0}
+.shopping-groups li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:6px 0;overflow-wrap:anywhere}
+.shopping-groups li+li{border-top:1px solid var(--line)}
+.shopping-groups li b{flex:none}
+.diary-storage{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+@media (max-width:640px){.hero .hero-copy{max-width:min(100%,285px)}.shopping .row-actions button{min-height:42px}}
