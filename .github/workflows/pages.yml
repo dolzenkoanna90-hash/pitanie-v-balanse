@@ -34,13 +34,11 @@ jobs:
           a3feb9e8deaf88171d254fe04154afab0b7dfa12d077756b0363465ebb3aafd5  food101-trained.onnx
           71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4  ort-wasm-simd-threaded.wasm
           SHA
-      - name: Refresh Open Food Facts products
-        if: github.event_name != 'push'
-        run: |
-          if ! python3 scripts/update-catalog.py; then
-            echo "::error::The catalog refresh failed. The current published site will continue serving its catalog."
-            exit 1
-          fi
+      - name: Preserve and refresh Open Food Facts products
+        env:
+          CATALOG_PREVIOUS_URL: https://dolzenkoanna90-hash.github.io/pitanie-v-balanse/products.json
+          CATALOG_REFRESH: ${{ github.event_name != 'push' }}
+        run: python3 scripts/update-catalog.py
       - name: Verify product catalog
         run: python3 -c 'import json; assert len(json.load(open("web/products.json"))) >= 500'
       - name: Prepare offline edition
