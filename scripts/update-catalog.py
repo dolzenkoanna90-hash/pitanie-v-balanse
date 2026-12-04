@@ -16,7 +16,7 @@ PAGE_SIZE = 500
 MAX_PAGES = 20
 REQUEST_INTERVAL = 6.1
 _last_request = None
-LOCAL_FILTERS = ('lang:ru', 'countries_tags:"en:russia"')
+LOCAL_FILTERS = ('lang:ru', 'countries:"en:russia"')
 COMMON_QUERIES = (
     "борщ", "солянка", "окрошка", "пельмени", "вареники", "сырники",
     "гречка", "макароны", "рис", "овсянка", "творог", "кефир", "йогурт",
@@ -109,18 +109,76 @@ def load_catalog():
     return catalog
 
 
+def validated_catalog(rows, source):
+    if not isinstance(rows, list):
+        raise ValueError(f"{source}: expected a list of products")
+    result = {}
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 4:
+            raise ValueError(f"{source}: invalid product row")
+        code, name, brand, stats = row
+        if (not isinstance(code, str) or not re.fullmatch(r"\d{5,18}", code)
+                or not isinstance(name, str) or not name.strip()
+                or not isinstance(brand, str)
+                or not isinstance(stats, list) or len(stats) != len(MAX_VALUES)):
+            raise ValueError(f"{source}: invalid product fields")
+        if any(type(value) not in (int, float) or not math.isfinite(value)
+               or not 0 <= value <= limit for value, limit in zip(stats, MAX_VALUES)):
+            raise ValueError(f"{source}: invalid nutrient values")
+        result[code] = row
+    if len(result) < 500:
+        raise ValueError(f"{source}: fewer than 500 valid unique products")
+    return result
+
+
+def published_catalog(url):
+    # Retrieve the last deployed catalog, not just the original seed in Git.
+    req = request.Request(url, headers={
+        "Accept": "application/json",
+        "Cache-Control": "no-cache",
+        "User-Agent": "PitanieVBalance/1.6 (https://github.com/dolzenkoanna90-hash/pitanie-v-balanse)",
+    })
+    for attempt in range(3):
+        try:
+            with request.urlopen(req, timeout=30) as response:
+                return validated_catalog(json.load(response), "published catalog")
+        except (HTTPError, URLError, TimeoutError, ValueError) as error:
+            if attempt == 2:
+                raise RuntimeError("Cannot verify the last published catalog; refusing to replace it") from error
+            time.sleep(2 ** attempt)
+
+
 def main():
     destination = Path(os.getenv("CATALOG_OUTPUT", "web/products.json"))
-    existing = json.loads(destination.read_text()) if destination.is_file() else []
-    products = load_catalog()
-    minimum = max(500, int(len(existing) * 0.8))
-    if len(products) < minimum:
-        raise SystemExit(f"Open Food Facts returned only {len(products)} products, expected at least {minimum}.")
-    
+    catalog = {}
+    if destination.is_file():
+        catalog.update(validated_catalog(json.loads(destination.read_text(encoding="utf-8")), "bundled catalog"))
+    previous_url = os.getenv("CATALOG_PREVIOUS_URL")
+    if previous_url:
+        previous = published_catalog(previous_url)
+        catalog.update(previous)
+        print(f"Restored published catalog: {len(previous)} unique products", flush=True)
+
+    original_codes = set(catalog)
+    if os.getenv("CATALOG_REFRESH", "true").lower() == "true":
+        products = load_catalog()
+        if not products:
+            print("::warning::Open Food Facts returned no valid products; preserving existing catalog", flush=True)
+        else:
+            minimum = max(500, int(len(original_codes) * 0.8))
+            if len(products) < minimum:
+                print(f"::warning::Partial refresh ({len(products)} valid products; expected {minimum}); merging without removing existing entries", flush=True)
+            catalog.update(products)
+        print(f"Open Food Facts refresh: {len(products)} valid unique products, {len(set(catalog) - original_codes)} new", flush=True)
+    else:
+        print("Preserving existing catalog; network refresh runs on schedule or manual dispatch", flush=True)
+
+    if len(catalog) < 500 or not original_codes.issubset(catalog):
+        raise SystemExit("Catalog integrity check failed; refusing to publish")
     temp = destination.with_suffix(".tmp")
-    temp.write_text(json.dumps(list(products.values()), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    temp.write_text(json.dumps(list(catalog.values()), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     temp.replace(destination)
-    print(f"Open Food Facts catalog: {len(products)} products")
+    print(f"Open Food Facts catalog: {len(catalog)} products; no previously known codes removed", flush=True)
 
 
 if __name__ == "__main__":
